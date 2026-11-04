@@ -1,20 +1,23 @@
-from sqlalchemy import create_engine, text
+import os
+from dotenv import load_dotenv
+from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, declarative_base
 
-# Connect to the local PostgreSQL database
-DATABASE_URL = "postgresql+psycopg:///fit4life"
+load_dotenv()
 
-# Create database engine
+DATABASE_URL = os.getenv("DATABASE_URL")
+
+if not DATABASE_URL:
+    raise RuntimeError("DATABASE_URL is not set. Check your .env file.")
+
 engine = create_engine(DATABASE_URL)
 
-# Create database sessions
 SessionLocal = sessionmaker(
     autocommit=False,
     autoflush=False,
     bind=engine
 )
 
-# Base class for database models
 Base = declarative_base()
 
 

@@ -1,1247 +1,917 @@
-
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
-  Users,
-  UserRound,
-  Package,
-  Truck,
-  ShoppingCart,
-  ClipboardList,
   Activity,
-  Plus,
+  ClipboardList,
   Eye,
+  Package,
   Pencil,
-  Trash2,
-  X,
+  Plus,
   Search,
+  ShoppingCart,
+  Trash2,
+  Truck,
+  UserRound,
+  Users,
+  X,
 } from "lucide-react";
 import "./App.css";
+import "./index.css";
+
+// =============================================================================
+// 1. TYPES AND CONFIGURATION
+// =============================================================================
 
 const API = "http://127.0.0.1:8000";
+const today = new Date().toLocaleDateString("en-CA");
 
-// TYPES
-
-type Member = {
-  member_id: number;
-  person_id: number;
-  name: string;
-  address: string | null;
-  phone: string | null;
-  dob: string | null;
-  membership_type: string | null;
-  join_date: string | null;
-  gender: string | null;
+type SelectOption = {
+  value: string;
+  label: string;
 };
 
-type MemberForm = {
-  name: string;
-  address: string;
-  phone: string;
-  dob: string;
-  join_date: string;
-  gender: string;
-  membership_type: string;
+type Field = {
+  key: string;
+  label: string;
+  type?: "text" | "date" | "number" | "select";
+  required?: boolean;
+  options?: () => SelectOption[];
 };
 
-type Employee = {
-  employee_id: number;
-  person_id: number;
-  name: string;
-  address: string | null;
-  phone: string | null;
-  dob: string | null;
+type Column = {
+  key: string;
+  label: string;
 };
 
-type EmployeeForm = {
-  name: string;
-  address: string;
-  phone: string;
-  dob: string;
+type TableConfig = {
+  title: string;
+  endpoint: string;
+  id: string;
+  fields: Field[];
+  columns: Column[];
 };
 
-type Item = {
-  item_number: number;
-  quantity: number | null;
-  date_next_order: string | null;
+type RecordData = Record<string, any>;
+
+type PageName =
+  | "Dashboard"
+  | "Members"
+  | "Employees"
+  | "Inventory"
+  | "Vendors"
+  | "Purchases"
+  | "Vendor Orders";
+
+type ModalMode = "add" | "edit" | "view" | null;
+
+type AppData = Record<string, RecordData[]>;
+
+// =============================================================================
+// 2. PAGE CONFIGURATIONS
+// =============================================================================
+
+const configs: Record<Exclude<PageName, "Dashboard">, TableConfig> = {
+  Members: {
+    title: "Members",
+    endpoint: "/members/",
+    id: "member_id",
+    fields: [
+      { key: "name", label: "Full Name", required: true },
+      { key: "address", label: "Address" },
+      { key: "phone", label: "Phone" },
+      { key: "dob", label: "Date of Birth", type: "date" },
+      { key: "join_date", label: "Join Date", type: "date" },
+      {
+        key: "gender",
+        label: "Gender",
+        type: "select",
+        options: () =>
+          ["Male", "Female", "Other", "Prefer not to say"].map((value) => ({
+            value,
+            label: value,
+          })),
+      },
+      {
+        key: "membership_type",
+        label: "Membership Type",
+        type: "select",
+        options: () =>
+          ["Basic", "Standard", "Premium", "Family"].map((value) => ({
+            value,
+            label: value,
+          })),
+      },
+    ],
+    columns: [
+      { key: "member_id", label: "ID" },
+      { key: "name", label: "Name" },
+      { key: "membership_type", label: "Membership" },
+      { key: "join_date", label: "Join Date" },
+      { key: "phone", label: "Phone" },
+    ],
+  },
+
+  Employees: {
+    title: "Employees",
+    endpoint: "/employees/",
+    id: "employee_id",
+    fields: [
+      { key: "name", label: "Full Name", required: true },
+      { key: "address", label: "Address" },
+      { key: "phone", label: "Phone" },
+      { key: "dob", label: "Date of Birth", type: "date" },
+    ],
+    columns: [
+      { key: "employee_id", label: "ID" },
+      { key: "name", label: "Name" },
+      { key: "phone", label: "Phone" },
+      { key: "address", label: "Address" },
+    ],
+  },
+
+  Inventory: {
+    title: "Inventory",
+    endpoint: "/items/",
+    id: "item_number",
+    fields: [
+      { key: "quantity", label: "Quantity", type: "number", required: true },
+      { key: "date_next_order", label: "Next Order Date", type: "date" },
+    ],
+    columns: [
+      { key: "item_number", label: "Item Number" },
+      { key: "quantity", label: "Quantity" },
+      { key: "date_next_order", label: "Next Order Date" },
+    ],
+  },
+
+  Vendors: {
+    title: "Vendors",
+    endpoint: "/vendors/",
+    id: "vendor_name",
+    fields: [
+      { key: "vendor_name", label: "Vendor Name", required: true },
+      { key: "address", label: "Address" },
+      { key: "phone_number", label: "Phone Number" },
+    ],
+    columns: [
+      { key: "vendor_name", label: "Vendor Name" },
+      { key: "address", label: "Address" },
+      { key: "phone_number", label: "Phone" },
+    ],
+  },
+
+  Purchases: {
+    title: "Purchases",
+    endpoint: "/purchases/",
+    id: "purchase_key",
+    fields: [
+      { key: "member_id", label: "Member", type: "select", required: true },
+      {
+        key: "item_number",
+        label: "Inventory Item",
+        type: "select",
+        required: true,
+      },
+      {
+        key: "date_of_purchase",
+        label: "Purchase Date",
+        type: "date",
+        required: true,
+      },
+      { key: "employee_id", label: "Employee", type: "select" },
+      { key: "quantity", label: "Quantity", type: "number", required: true },
+    ],
+    columns: [
+      { key: "member_id", label: "Member ID" },
+      { key: "item_number", label: "Item #" },
+      { key: "date_of_purchase", label: "Date" },
+      { key: "employee_id", label: "Employee ID" },
+      { key: "quantity", label: "Quantity" },
+    ],
+  },
+
+  "Vendor Orders": {
+    title: "Vendor Orders",
+    endpoint: "/vendor-orders/",
+    id: "order_number",
+    fields: [
+      {
+        key: "item_number",
+        label: "Inventory Item",
+        type: "select",
+        required: true,
+      },
+      {
+        key: "employee_id",
+        label: "Employee",
+        type: "select",
+        required: true,
+      },
+      {
+        key: "vendor_name",
+        label: "Vendor",
+        type: "select",
+        required: true,
+      },
+      { key: "order_date", label: "Order Date", type: "date" },
+      {
+        key: "quantity_ordered",
+        label: "Quantity Ordered",
+        type: "number",
+        required: true,
+      },
+    ],
+    columns: [
+      { key: "order_number", label: "Order #" },
+      { key: "item_number", label: "Item #" },
+      { key: "vendor_name", label: "Vendor" },
+      { key: "employee_id", label: "Employee ID" },
+      { key: "order_date", label: "Order Date" },
+      { key: "quantity_ordered", label: "Quantity" },
+    ],
+  },
 };
 
-type Vendor = {
-  vendor_name: string;
-  phone_number: string | null;
-};
+// =============================================================================
+// 3. NAVIGATION
+// =============================================================================
 
-// DEFAULT FORM VALUES
+const navigation = [
+  { name: "Dashboard", icon: Activity },
+  { name: "Members", icon: Users },
+  { name: "Employees", icon: UserRound },
+  { name: "Inventory", icon: Package },
+  { name: "Vendors", icon: Truck },
+  { name: "Purchases", icon: ShoppingCart },
+  { name: "Vendor Orders", icon: ClipboardList },
+] as const;
 
-const emptyMemberForm: MemberForm = {
-  name: "",
-  address: "",
-  phone: "",
-  dob: "",
-  join_date: new Date().toLocaleDateString("en-CA"),
-  gender: "",
-  membership_type: "",
-};
+// =============================================================================
+// 4. UTILITY FUNCTIONS
+// =============================================================================
 
-const emptyEmployeeForm: EmployeeForm = {
-  name: "",
-  address: "",
-  phone: "",
-  dob: "",
-};
+function createBlankForm(config: TableConfig): RecordData {
+  return Object.fromEntries(
+    config.fields.map((field) => [
+      field.key,
+      ["join_date", "date_of_purchase", "order_date"].includes(field.key)
+        ? today
+        : "",
+    ]),
+  );
+}
 
-// MAIN APPLICATION
+function displayValue(value: unknown): string {
+  return value === null || value === undefined || value === ""
+    ? "—"
+    : String(value);
+}
 
-function App() {
-  const [activePage, setActivePage] = useState("Dashboard");
+function getPurchaseKey(record: RecordData): string {
+  return `${record.member_id}|${record.item_number}|${record.date_of_purchase}`;
+}
 
-  const [members, setMembers] = useState<Member[]>([]);
-  const [employees, setEmployees] = useState<Employee[]>([]);
-  const [items, setItems] = useState<Item[]>([]);
-  const [vendors, setVendors] = useState<Vendor[]>([]);
+function getRecordLabel(page: Exclude<PageName, "Dashboard">): string {
+  if (page === "Inventory") return "Item";
+  if (page === "Vendor Orders") return "Vendor Order";
+  return page.slice(0, -1);
+}
 
+// =============================================================================
+// 5. API HELPER
+// =============================================================================
+
+async function apiRequest(url: string, options?: RequestInit) {
+  const response = await fetch(`${API}${url}`, options);
+
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    const detail = body?.detail;
+
+    const message = detail
+      ? typeof detail === "string"
+        ? detail
+        : JSON.stringify(detail)
+      : `Request failed (${response.status})`;
+
+    throw new Error(message);
+  }
+
+  if (response.status === 204) return null;
+
+  return response.json();
+}
+
+// =============================================================================
+// 6. MAIN APPLICATION
+// =============================================================================
+
+export default function App() {
+  // Application state
+  const [page, setPage] = useState<PageName>("Dashboard");
+  const [data, setData] = useState<AppData>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [search, setSearch] = useState("");
 
-  // MEMBER STATE
+  // Modal and form state
+  const [modal, setModal] = useState<ModalMode>(null);
+  const [selected, setSelected] = useState<RecordData | null>(null);
+  const [form, setForm] = useState<RecordData>({});
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState("");
 
-  const [memberModal, setMemberModal] = useState<
-    "add" | "edit" | "view" | null
-  >(null);
+  const config = page === "Dashboard" ? undefined : configs[page];
+  const rows = page === "Dashboard" ? [] : data[page] ?? [];
 
-  const [selectedMember, setSelectedMember] = useState<Member | null>(null);
-  const [memberForm, setMemberForm] =
-    useState<MemberForm>(emptyMemberForm);
-  const [memberSearch, setMemberSearch] = useState("");
-
-  const [memberSaving, setMemberSaving] = useState(false);
-  const [memberFormError, setMemberFormError] = useState("");
-
-  // EMPLOYEE STATE
-
-  const [employeeModal, setEmployeeModal] = useState<
-    "add" | "edit" | "view" | null
-  >(null);
-
-  const [selectedEmployee, setSelectedEmployee] =
-    useState<Employee | null>(null);
-
-  const [employeeForm, setEmployeeForm] =
-    useState<EmployeeForm>(emptyEmployeeForm);
-
-  const [employeeSearch, setEmployeeSearch] = useState("");
-
-  const [employeeSaving, setEmployeeSaving] = useState(false);
-  const [employeeFormError, setEmployeeFormError] = useState("");
-
-  // LOAD DATA
+  // ---------------------------------------------------------------------------
+  // Load data from backend
+  // ---------------------------------------------------------------------------
 
   async function loadData() {
+    setError("");
+
     try {
-      setError("");
-
-      const [memberRes, itemRes, employeeRes, vendorRes] =
-        await Promise.all([
-          fetch(`${API}/members/`),
-          fetch(`${API}/items/`),
-          fetch(`${API}/employees/`),
-          fetch(`${API}/vendors/`),
-        ]);
-
-      if (
-        ![memberRes, itemRes, employeeRes, vendorRes].every(
-          (response) => response.ok
-        )
-      ) {
-        throw new Error("Could not load data from the Fit4Life API.");
-      }
-
-      const [memberData, itemData, employeeData, vendorData] =
-        await Promise.all([
-          memberRes.json(),
-          itemRes.json(),
-          employeeRes.json(),
-          vendorRes.json(),
-        ]);
-
-      setMembers(memberData);
-      setItems(itemData);
-      setEmployees(employeeData);
-      setVendors(vendorData);
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Something went wrong."
+      const entries = await Promise.all(
+        Object.entries(configs).map(async ([name, pageConfig]) => [
+          name,
+          await apiRequest(pageConfig.endpoint),
+        ] as const),
       );
+
+      setData(Object.fromEntries(entries));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load data.");
     } finally {
       setLoading(false);
     }
   }
 
   useEffect(() => {
-    loadData();
+    void loadData();
   }, []);
 
-  // MEMBER FUNCTIONS
+  // ---------------------------------------------------------------------------
+  // Search
+  // ---------------------------------------------------------------------------
 
-  function openAddMember() {
-    setSelectedMember(null);
-    setMemberForm({
-      ...emptyMemberForm,
-      join_date: new Date().toLocaleDateString("en-CA"),
-    });
-    setMemberFormError("");
-    setMemberModal("add");
+  const filteredRows = useMemo(
+    () =>
+      rows.filter((row) =>
+        JSON.stringify(row).toLowerCase().includes(search.toLowerCase()),
+      ),
+    [rows, search],
+  );
+
+  // ---------------------------------------------------------------------------
+  // Navigation
+  // ---------------------------------------------------------------------------
+
+  function navigateTo(nextPage: PageName) {
+    setPage(nextPage);
+    setSearch("");
+    setError("");
+    setModal(null);
   }
 
-  function openEditMember(member: Member) {
-    setSelectedMember(member);
+  // ---------------------------------------------------------------------------
+  // Modal handlers
+  // ---------------------------------------------------------------------------
 
-    setMemberForm({
-      name: member.name,
-      address: member.address ?? "",
-      phone: member.phone ?? "",
-      dob: member.dob ?? "",
-      join_date: member.join_date ?? "",
-      gender: member.gender ?? "",
-      membership_type: member.membership_type ?? "",
-    });
+  function openAdd() {
+    if (!config) return;
 
-    setMemberFormError("");
-    setMemberModal("edit");
+    setSelected(null);
+    setForm(createBlankForm(config));
+    setFormError("");
+    setModal("add");
   }
 
-  function openViewMember(member: Member) {
-    setSelectedMember(member);
-    setMemberModal("view");
+  function openView(
+    record: RecordData,
+    recordPage: Exclude<PageName, "Dashboard"> = page as Exclude<
+      PageName,
+      "Dashboard"
+    >,
+  ) {
+    if (page === "Dashboard") setPage(recordPage);
+
+    setSelected(record);
+    setModal("view");
   }
 
-  function closeMemberModal() {
-    if (memberSaving) return;
+  function openEdit(record: RecordData) {
+    if (!config) return;
 
-    setMemberModal(null);
-    setSelectedMember(null);
-    setMemberFormError("");
+    setSelected(record);
+
+    setForm(
+      Object.fromEntries(
+        config.fields.map((field) => [
+          field.key,
+          record[field.key] === null || record[field.key] === undefined
+            ? ""
+            : String(record[field.key]),
+        ]),
+      ),
+    );
+
+    setFormError("");
+    setModal("edit");
   }
 
-  async function saveMember(event: FormEvent<HTMLFormElement>) {
+  function closeModal() {
+    if (!saving) setModal(null);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Record identifiers
+  // ---------------------------------------------------------------------------
+
+  function getRowId(record: RecordData): string {
+    if (!config) return "";
+
+    if (page === "Purchases") {
+      return `${record.member_id}/${record.item_number}/${record.date_of_purchase}`;
+    }
+
+    return encodeURIComponent(String(record[config.id]));
+  }
+
+  // ---------------------------------------------------------------------------
+  // Create and update records
+  // ---------------------------------------------------------------------------
+
+  async function saveRecord(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    setMemberSaving(true);
-    setMemberFormError("");
+    if (!config) return;
 
-    const payload = {
-      name: memberForm.name.trim(),
-      address: memberForm.address.trim() || null,
-      phone: memberForm.phone.trim() || null,
-      dob: memberForm.dob || null,
-      join_date: memberForm.join_date || null,
-      gender: memberForm.gender || null,
-      membership_type: memberForm.membership_type || null,
-    };
+    setSaving(true);
+    setFormError("");
+
+    const payload: RecordData = {};
+
+    for (const field of config.fields) {
+      const value = form[field.key];
+
+      payload[field.key] =
+        value === "" || value === undefined
+          ? null
+          : field.type === "number"
+            ? Number(value)
+            : value;
+    }
+
+    if (page === "Members" && !payload.join_date) {
+      payload.join_date = today;
+    }
 
     try {
-      const isEditing = memberModal === "edit";
+      const isEditing = modal === "edit";
 
       const url = isEditing
-        ? `${API}/members/${selectedMember?.member_id}`
-        : `${API}/members/`;
+        ? `${config.endpoint}${getRowId(selected!)}`
+        : config.endpoint;
 
-      const response = await fetch(url, {
+      await apiRequest(url, {
         method: isEditing ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
 
-      if (!response.ok) {
-        const result = await response.json().catch(() => null);
-
-        throw new Error(
-          result?.detail
-            ? typeof result.detail === "string"
-              ? result.detail
-              : JSON.stringify(result.detail)
-            : "Could not save member."
-        );
-      }
-
+      setModal(null);
       await loadData();
-
-      setMemberModal(null);
-      setSelectedMember(null);
     } catch (err) {
-      setMemberFormError(
-        err instanceof Error ? err.message : "Something went wrong."
+      setFormError(
+        err instanceof Error ? err.message : "Could not save record.",
       );
     } finally {
-      setMemberSaving(false);
+      setSaving(false);
     }
   }
 
-  async function deleteMember(member: Member) {
-    const confirmed = window.confirm(
-      `Are you sure you want to delete ${member.name}? This action cannot be undone.`
-    );
+  // ---------------------------------------------------------------------------
+  // Delete records
+  // ---------------------------------------------------------------------------
 
-    if (!confirmed) return;
+  async function deleteRecord(record: RecordData) {
+    if (!config) return;
 
-    try {
-      const response = await fetch(
-        `${API}/members/${member.member_id}`,
-        { method: "DELETE" }
-      );
+    const label =
+      page === "Purchases"
+        ? `purchase for member ${record.member_id}`
+        : `${page} record`;
 
-      if (!response.ok) {
-        const result = await response.json().catch(() => null);
-        throw new Error(result?.detail || "Could not delete member.");
-      }
-
-      if (selectedMember?.member_id === member.member_id) {
-        setMemberModal(null);
-        setSelectedMember(null);
-      }
-
-      await loadData();
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Could not delete member."
-      );
+    if (!window.confirm(`Delete this ${label}? This cannot be undone.`)) {
+      return;
     }
-  }
-
-  // EMPLOYEE FUNCTIONS
-
-  function openAddEmployee() {
-    setSelectedEmployee(null);
-    setEmployeeForm(emptyEmployeeForm);
-    setEmployeeFormError("");
-    setEmployeeModal("add");
-  }
-
-  function openEditEmployee(employee: Employee) {
-    setSelectedEmployee(employee);
-
-    setEmployeeForm({
-      name: employee.name,
-      address: employee.address ?? "",
-      phone: employee.phone ?? "",
-      dob: employee.dob ?? "",
-    });
-
-    setEmployeeFormError("");
-    setEmployeeModal("edit");
-  }
-
-  function openViewEmployee(employee: Employee) {
-    setSelectedEmployee(employee);
-    setEmployeeModal("view");
-  }
-
-  function closeEmployeeModal() {
-    if (employeeSaving) return;
-
-    setEmployeeModal(null);
-    setSelectedEmployee(null);
-    setEmployeeFormError("");
-  }
-
-  async function saveEmployee(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-
-    setEmployeeSaving(true);
-    setEmployeeFormError("");
-
-    const payload = {
-      name: employeeForm.name.trim(),
-      address: employeeForm.address.trim() || null,
-      phone: employeeForm.phone.trim() || null,
-      dob: employeeForm.dob || null,
-    };
 
     try {
-      const isEditing = employeeModal === "edit";
-
-      const url = isEditing
-        ? `${API}/employees/${selectedEmployee?.employee_id}`
-        : `${API}/employees/`;
-
-      const response = await fetch(url, {
-        method: isEditing ? "PUT" : "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+      await apiRequest(`${config.endpoint}${getRowId(record)}`, {
+        method: "DELETE",
       });
 
-      if (!response.ok) {
-        const result = await response.json().catch(() => null);
-
-        throw new Error(
-          result?.detail
-            ? typeof result.detail === "string"
-              ? result.detail
-              : JSON.stringify(result.detail)
-            : "Could not save employee."
-        );
-      }
-
-      await loadData();
-
-      setEmployeeModal(null);
-      setSelectedEmployee(null);
-    } catch (err) {
-      setEmployeeFormError(
-        err instanceof Error ? err.message : "Something went wrong."
-      );
-    } finally {
-      setEmployeeSaving(false);
-    }
-  }
-
-  async function deleteEmployee(employee: Employee) {
-    const confirmed = window.confirm(
-      `Are you sure you want to delete ${employee.name}? This action cannot be undone.`
-    );
-
-    if (!confirmed) return;
-
-    try {
-      const response = await fetch(
-        `${API}/employees/${employee.employee_id}`,
-        { method: "DELETE" }
-      );
-
-      if (!response.ok) {
-        const result = await response.json().catch(() => null);
-        throw new Error(result?.detail || "Could not delete employee.");
-      }
-
-      setEmployeeModal(null);
-      setSelectedEmployee(null);
-
       await loadData();
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Could not delete employee."
+        err instanceof Error ? err.message : "Could not delete record.",
       );
     }
   }
 
-  // SEARCH FILTERS
+  // ---------------------------------------------------------------------------
+  // Dropdown relationship data
+  // ---------------------------------------------------------------------------
 
-  const filteredMembers = members.filter((member) =>
-    [
-      member.name,
-      String(member.member_id),
-      member.phone ?? "",
-      member.membership_type ?? "",
-    ]
-      .join(" ")
-      .toLowerCase()
-      .includes(memberSearch.toLowerCase())
-  );
+  function getLookupOptions(fieldKey: string): SelectOption[] {
+    if (fieldKey === "member_id") {
+      return (data.Members ?? []).map((record) => ({
+        value: String(record.member_id),
+        label: `#${record.member_id} — ${record.name}`,
+      }));
+    }
 
-  const filteredEmployees = employees.filter((employee) =>
-    [
-      employee.name,
-      String(employee.employee_id),
-      employee.phone ?? "",
-    ]
-      .join(" ")
-      .toLowerCase()
-      .includes(employeeSearch.toLowerCase())
-  );
+    if (fieldKey === "employee_id") {
+      return (data.Employees ?? []).map((record) => ({
+        value: String(record.employee_id),
+        label: `#${record.employee_id} — ${record.name}`,
+      }));
+    }
 
-  // NAVIGATION
+    if (fieldKey === "item_number") {
+      return (data.Inventory ?? []).map((record) => ({
+        value: String(record.item_number),
+        label: `Item #${record.item_number} (qty: ${record.quantity ?? "—"})`,
+      }));
+    }
 
-  const navigation = [
-    { name: "Dashboard", icon: Activity },
-    { name: "Members", icon: Users },
-    { name: "Employees", icon: UserRound },
-    { name: "Inventory", icon: Package },
-    { name: "Vendors", icon: Truck },
-    { name: "Purchases", icon: ShoppingCart },
-    { name: "Vendor Orders", icon: ClipboardList },
-  ];
+    if (fieldKey === "vendor_name") {
+      return (data.Vendors ?? []).map((record) => ({
+        value: record.vendor_name,
+        label: record.vendor_name,
+      }));
+    }
 
-  // PAGE LAYOUT
+    return [];
+  }
+
+  const getCount = (name: string) => (data[name] ?? []).length;
+
+  // ---------------------------------------------------------------------------
+  // Application rendering
+  // ---------------------------------------------------------------------------
 
   return (
     <div className="app">
-      <aside className="sidebar">
-        <div className="brand">
-          <div className="brand-icon">
-            <Activity size={24} />
-          </div>
-
-          <div>
-            <h2>Fit4Life</h2>
-            <span>GYM MANAGEMENT</span>
-          </div>
-        </div>
-
-        <div className="nav-label">MENU</div>
-
-        <nav>
-          {navigation.map((item) => {
-            const Icon = item.icon;
-
-            return (
-              <button
-                key={item.name}
-                className={
-                  activePage === item.name
-                    ? "nav-item active"
-                    : "nav-item"
-                }
-                onClick={() => setActivePage(item.name)}
-              >
-                <Icon size={19} />
-                {item.name}
-              </button>
-            );
-          })}
-        </nav>
-
-        <div className="sidebar-footer">
-          <Activity size={17} />
-          <span>Fit4Life Management System</span>
-        </div>
-      </aside>
+      <Sidebar currentPage={page} onNavigate={navigateTo} />
 
       <main className="main">
-        <header className="topbar">
-          <div>
-            <span className="breadcrumb">FIT4LIFE /</span>
-            <strong>{activePage}</strong>
-          </div>
-
-          <div className="admin">
-            <div className="avatar">A</div>
-            <span>Administrator</span>
-          </div>
-        </header>
+        <Header page={page} />
 
         <section className="content">
-          <div className="page-heading">
-            <div>
-              <h1>{activePage}</h1>
-              <p>Manage your gym operations in one place.</p>
-            </div>
-
-            <button className="refresh" onClick={loadData}>
-              ↻ Refresh Data
-            </button>
-          </div>
+          <PageHeading page={page} onRefresh={() => void loadData()} />
 
           {loading ? (
             <p>Loading Fit4Life data...</p>
           ) : error ? (
             <div className="error">{error}</div>
-          ) : (
-            <>
-              {/* DASHBOARD */}
-
-              {activePage === "Dashboard" && (
-                <>
-                  <div className="stats">
-                    <StatCard
-                      title="Total Members"
-                      value={members.length}
-                      icon={<Users />}
-                    />
-
-                    <StatCard
-                      title="Employees"
-                      value={employees.length}
-                      icon={<UserRound />}
-                    />
-
-                    <StatCard
-                      title="Inventory Items"
-                      value={items.length}
-                      icon={<Package />}
-                    />
-
-                    <StatCard
-                      title="Vendors"
-                      value={vendors.length}
-                      icon={<Truck />}
-                    />
-                  </div>
-
-                  <div className="panel">
-                    <div className="panel-heading">
-                      <h2>Recent Members</h2>
-
-                      <button onClick={() => setActivePage("Members")}>
-                        View All
-                      </button>
-                    </div>
-
-                    <MemberTable
-                      members={members.slice(-5).reverse()}
-                      onView={openViewMember}
-                    />
-                  </div>
-                </>
-              )}
-
-              {/* MEMBERS */}
-
-              {activePage === "Members" && (
-                <div className="panel">
-                  <div className="panel-heading member-toolbar">
-                    <div>
-                      <h2>Member Directory</h2>
-                      <span>{members.length} members</span>
-                    </div>
-
-                    <button
-                      className="primary-button"
-                      onClick={openAddMember}
-                    >
-                      <Plus size={17} />
-                      Add Member
-                    </button>
-                  </div>
-
-                  <div className="member-search">
-                    <Search size={18} />
-
-                    <input
-                      type="text"
-                      placeholder="Search members by name, ID, phone, or membership..."
-                      value={memberSearch}
-                      onChange={(e) => setMemberSearch(e.target.value)}
-                    />
-                  </div>
-
-                  <MemberTable
-                    members={filteredMembers}
-                    onView={openViewMember}
-                    onEdit={openEditMember}
-                    onDelete={deleteMember}
-                    showActions
-                  />
-                </div>
-              )}
-
-              {/* EMPLOYEES */}
-
-              {activePage === "Employees" && (
-                <div className="panel">
-                  <div className="panel-heading member-toolbar">
-                    <div>
-                      <h2>Employee Directory</h2>
-                      <span>{employees.length} employees</span>
-                    </div>
-
-                    <button
-                      className="primary-button"
-                      onClick={openAddEmployee}
-                    >
-                      <Plus size={17} />
-                      Add Employee
-                    </button>
-                  </div>
-
-                  <div className="member-search">
-                    <Search size={18} />
-
-                    <input
-                      type="text"
-                      placeholder="Search employees by name, ID, or phone..."
-                      value={employeeSearch}
-                      onChange={(e) => setEmployeeSearch(e.target.value)}
-                    />
-                  </div>
-
-                  <EmployeeTable
-                    employees={filteredEmployees}
-                    onView={openViewEmployee}
-                    onEdit={openEditEmployee}
-                    onDelete={deleteEmployee}
-                    showActions
-                  />
-                </div>
-              )}
-
-              {/* INVENTORY */}
-
-              {activePage === "Inventory" && (
-                <DataPanel
-                  title="Inventory"
-                  headers={["Item Number", "Quantity", "Next Order"]}
-                  rows={items.map((item) => [
-                    item.item_number,
-                    item.quantity ?? "—",
-                    item.date_next_order ?? "—",
-                  ])}
-                />
-              )}
-
-              {/* VENDORS */}
-
-              {activePage === "Vendors" && (
-                <DataPanel
-                  title="Vendor Directory"
-                  headers={["Vendor Name", "Phone"]}
-                  rows={vendors.map((vendor) => [
-                    vendor.vendor_name,
-                    vendor.phone_number ?? "—",
-                  ])}
-                />
-              )}
-
-              {/* PURCHASES */}
-
-              {activePage === "Purchases" && (
-                <DataPanel
-                  title="Purchase Records"
-                  headers={[
-                    "Member ID",
-                    "Item Number",
-                    "Purchase Date",
-                    "Quantity",
-                  ]}
-                  rows={[]}
-                />
-              )}
-
-              {/* VENDOR ORDERS */}
-
-              {activePage === "Vendor Orders" && (
-                <DataPanel
-                  title="Vendor Orders"
-                  headers={[
-                    "Order Number",
-                    "Item Number",
-                    "Vendor",
-                    "Quantity",
-                  ]}
-                  rows={[]}
-                />
-              )}
-            </>
-          )}
+          ) : page === "Dashboard" ? (
+            <Dashboard
+              counts={{
+                members: getCount("Members"),
+                employees: getCount("Employees"),
+                inventory: getCount("Inventory"),
+                vendors: getCount("Vendors"),
+              }}
+              recentMembers={(data.Members ?? []).slice(-5).reverse()}
+              onViewMember={(record) => openView(record, "Members")}
+              onViewAll={() => navigateTo("Members")}
+            />
+          ) : config ? (
+            <DirectoryPage
+              page={page}
+              config={config}
+              rows={rows}
+              filteredRows={filteredRows}
+              search={search}
+              onSearch={setSearch}
+              onAdd={openAdd}
+              onView={openView}
+              onEdit={openEdit}
+              onDelete={deleteRecord}
+            />
+          ) : null}
         </section>
       </main>
 
-      {/* MEMBER MODAL */}
-
-      {memberModal && (
-        <div
-          className="modal-overlay"
-          onMouseDown={closeMemberModal}
-        >
-          <div
-            className="member-modal"
-            onMouseDown={(e) => e.stopPropagation()}
-          >
-            <div className="modal-heading">
-              <div>
-                <h2>
-                  {memberModal === "add"
-                    ? "Add New Member"
-                    : memberModal === "edit"
-                      ? "Edit Member"
-                      : "Member Details"}
-                </h2>
-
-                <p>
-                  {memberModal === "view"
-                    ? `Member #${selectedMember?.member_id}`
-                    : "Enter the member's information below."}
-                </p>
-              </div>
-
-              <button
-                className="icon-button"
-                onClick={closeMemberModal}
-              >
-                <X size={20} />
-              </button>
-            </div>
-
-            {memberModal === "view" && selectedMember ? (
-              <>
-                <div className="detail-grid">
-                  <Detail
-                    label="Full Name"
-                    value={selectedMember.name}
-                  />
-
-                  <Detail
-                    label="Member ID"
-                    value={`#${selectedMember.member_id}`}
-                  />
-
-                  <Detail
-                    label="Membership Type"
-                    value={selectedMember.membership_type}
-                  />
-
-                  <Detail
-                    label="Phone"
-                    value={selectedMember.phone}
-                  />
-
-                  <Detail
-                    label="Address"
-                    value={selectedMember.address}
-                  />
-
-                  <Detail
-                    label="Date of Birth"
-                    value={selectedMember.dob}
-                  />
-
-                  <Detail
-                    label="Gender"
-                    value={selectedMember.gender}
-                  />
-
-                  <Detail
-                    label="Join Date"
-                    value={selectedMember.join_date}
-                  />
-                </div>
-
-                <div className="modal-actions">
-                  <button
-                    className="secondary-button"
-                    onClick={closeMemberModal}
-                  >
-                    Close
-                  </button>
-
-                  <button
-                    className="primary-button"
-                    onClick={() => openEditMember(selectedMember)}
-                  >
-                    <Pencil size={16} />
-                    Edit Member
-                  </button>
-                </div>
-              </>
-            ) : (
-              <form onSubmit={saveMember}>
-                <div className="member-form-grid">
-                  <FormField label="Full Name *">
-                    <input
-                      required
-                      value={memberForm.name}
-                      onChange={(e) =>
-                        setMemberForm({
-                          ...memberForm,
-                          name: e.target.value,
-                        })
-                      }
-                      placeholder="Enter full name"
-                    />
-                  </FormField>
-
-                  <FormField label="Phone Number">
-                    <input
-                      value={memberForm.phone}
-                      onChange={(e) =>
-                        setMemberForm({
-                          ...memberForm,
-                          phone: e.target.value,
-                        })
-                      }
-                      placeholder="Enter phone number"
-                    />
-                  </FormField>
-
-                  <FormField label="Address">
-                    <input
-                      value={memberForm.address}
-                      onChange={(e) =>
-                        setMemberForm({
-                          ...memberForm,
-                          address: e.target.value,
-                        })
-                      }
-                      placeholder="Enter address"
-                    />
-                  </FormField>
-
-                  <FormField label="Date of Birth">
-                    <input
-                      type="date"
-                      value={memberForm.dob}
-                      onChange={(e) =>
-                        setMemberForm({
-                          ...memberForm,
-                          dob: e.target.value,
-                        })
-                      }
-                    />
-                  </FormField>
-
-                  <FormField label="Join Date">
-                    <input
-                      type="date"
-                      value={memberForm.join_date}
-                      onChange={(e) =>
-                        setMemberForm({
-                          ...memberForm,
-                          join_date: e.target.value,
-                        })
-                      }
-                    />
-                  </FormField>
-
-                  <FormField label="Gender">
-                    <select
-                      value={memberForm.gender}
-                      onChange={(e) =>
-                        setMemberForm({
-                          ...memberForm,
-                          gender: e.target.value,
-                        })
-                      }
-                    >
-                      <option value="">Select gender</option>
-                      <option value="Male">Male</option>
-                      <option value="Female">Female</option>
-                      <option value="Other">Other</option>
-                      <option value="Prefer not to say">
-                        Prefer not to say
-                      </option>
-                    </select>
-                  </FormField>
-
-                  <FormField label="Membership Type">
-                    <select
-                      value={memberForm.membership_type}
-                      onChange={(e) =>
-                        setMemberForm({
-                          ...memberForm,
-                          membership_type: e.target.value,
-                        })
-                      }
-                    >
-                      <option value="">Select membership</option>
-                      <option value="Basic">Basic</option>
-                      <option value="Standard">Standard</option>
-                      <option value="Premium">Premium</option>
-                      <option value="Family">Family</option>
-                    </select>
-                  </FormField>
-                </div>
-
-                {memberFormError && (
-                  <div className="form-error">{memberFormError}</div>
-                )}
-
-                <div className="modal-actions">
-                  <button
-                    type="button"
-                    className="secondary-button"
-                    onClick={closeMemberModal}
-                    disabled={memberSaving}
-                  >
-                    Cancel
-                  </button>
-
-                  <button
-                    type="submit"
-                    className="primary-button"
-                    disabled={memberSaving}
-                  >
-                    {memberSaving
-                      ? "Saving..."
-                      : memberModal === "edit"
-                        ? "Save Changes"
-                        : "Create Member"}
-                  </button>
-                </div>
-              </form>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* EMPLOYEE MODAL */}
-
-      {employeeModal && (
-        <div
-          className="modal-overlay"
-          onMouseDown={closeEmployeeModal}
-        >
-          <div
-            className="member-modal"
-            onMouseDown={(e) => e.stopPropagation()}
-          >
-            <div className="modal-heading">
-              <div>
-                <h2>
-                  {employeeModal === "add"
-                    ? "Add New Employee"
-                    : employeeModal === "edit"
-                      ? "Edit Employee"
-                      : "Employee Details"}
-                </h2>
-
-                <p>
-                  {employeeModal === "view"
-                    ? `Employee #${selectedEmployee?.employee_id}`
-                    : "Enter the employee's information below."}
-                </p>
-              </div>
-
-              <button
-                className="icon-button"
-                onClick={closeEmployeeModal}
-              >
-                <X size={20} />
-              </button>
-            </div>
-
-            {employeeModal === "view" && selectedEmployee ? (
-              <>
-                <div className="detail-grid">
-                  <Detail
-                    label="Full Name"
-                    value={selectedEmployee.name}
-                  />
-
-                  <Detail
-                    label="Employee ID"
-                    value={`#${selectedEmployee.employee_id}`}
-                  />
-
-                  <Detail
-                    label="Person ID"
-                    value={`#${selectedEmployee.person_id}`}
-                  />
-
-                  <Detail
-                    label="Phone"
-                    value={selectedEmployee.phone}
-                  />
-
-                  <Detail
-                    label="Address"
-                    value={selectedEmployee.address}
-                  />
-
-                  <Detail
-                    label="Date of Birth"
-                    value={selectedEmployee.dob}
-                  />
-                </div>
-
-                <div className="modal-actions">
-                  <button
-                    className="secondary-button"
-                    onClick={closeEmployeeModal}
-                  >
-                    Close
-                  </button>
-
-                  <button
-                    className="primary-button"
-                    onClick={() => openEditEmployee(selectedEmployee)}
-                  >
-                    <Pencil size={16} />
-                    Edit Employee
-                  </button>
-                </div>
-              </>
-            ) : (
-              <form onSubmit={saveEmployee}>
-                <div className="member-form-grid">
-                  <FormField label="Full Name *">
-                    <input
-                      required
-                      value={employeeForm.name}
-                      onChange={(e) =>
-                        setEmployeeForm({
-                          ...employeeForm,
-                          name: e.target.value,
-                        })
-                      }
-                      placeholder="Enter full name"
-                    />
-                  </FormField>
-
-                  <FormField label="Phone Number">
-                    <input
-                      value={employeeForm.phone}
-                      onChange={(e) =>
-                        setEmployeeForm({
-                          ...employeeForm,
-                          phone: e.target.value,
-                        })
-                      }
-                      placeholder="Enter phone number"
-                    />
-                  </FormField>
-
-                  <FormField label="Address">
-                    <input
-                      value={employeeForm.address}
-                      onChange={(e) =>
-                        setEmployeeForm({
-                          ...employeeForm,
-                          address: e.target.value,
-                        })
-                      }
-                      placeholder="Enter address"
-                    />
-                  </FormField>
-
-                  <FormField label="Date of Birth">
-                    <input
-                      type="date"
-                      value={employeeForm.dob}
-                      onChange={(e) =>
-                        setEmployeeForm({
-                          ...employeeForm,
-                          dob: e.target.value,
-                        })
-                      }
-                    />
-                  </FormField>
-                </div>
-
-                {employeeFormError && (
-                  <div className="form-error">
-                    {employeeFormError}
-                  </div>
-                )}
-
-                <div className="modal-actions">
-                  <button
-                    type="button"
-                    className="secondary-button"
-                    onClick={closeEmployeeModal}
-                    disabled={employeeSaving}
-                  >
-                    Cancel
-                  </button>
-
-                  <button
-                    type="submit"
-                    className="primary-button"
-                    disabled={employeeSaving}
-                  >
-                    {employeeSaving
-                      ? "Saving..."
-                      : employeeModal === "edit"
-                        ? "Save Changes"
-                        : "Create Employee"}
-                  </button>
-                </div>
-              </form>
-            )}
-          </div>
-        </div>
+      {modal && config && (
+        <RecordModal
+          page={page as Exclude<PageName, "Dashboard">}
+          config={config}
+          mode={modal}
+          selected={selected}
+          form={form}
+          saving={saving}
+          formError={formError}
+          onClose={closeModal}
+          onEdit={openEdit}
+          onSave={saveRecord}
+          onFormChange={setForm}
+          getLookupOptions={getLookupOptions}
+        />
       )}
     </div>
   );
 }
 
-// DASHBOARD STAT CARD
+// =============================================================================
+// 7. LAYOUT COMPONENTS
+// =============================================================================
 
-function StatCard({
-  title,
-  value,
-  icon,
+function Sidebar({
+  currentPage,
+  onNavigate,
 }: {
-  title: string;
-  value: number;
-  icon: ReactNode;
+  currentPage: PageName;
+  onNavigate: (page: PageName) => void;
 }) {
   return (
-    <div className="stat-card">
-      <div className="stat-icon">{icon}</div>
-      <span>{title}</span>
-      <h2>{value}</h2>
+    <aside className="sidebar">
+      <div className="brand">
+        <div className="brand-icon">
+          <Activity size={24} />
+        </div>
+
+        <div>
+          <h2>Fit4Life</h2>
+          <span>GYM MANAGEMENT</span>
+        </div>
+      </div>
+
+      <div className="nav-label">MENU</div>
+
+      <nav>
+        {navigation.map(({ name, icon: Icon }) => (
+          <button
+            key={name}
+            className={`nav-item ${currentPage === name ? "active" : ""}`}
+            onClick={() => onNavigate(name)}
+          >
+            <Icon size={19} />
+            {name}
+          </button>
+        ))}
+      </nav>
+
+      <div className="sidebar-footer">
+        <Activity size={17} />
+        <span>Fit4Life Management System</span>
+      </div>
+    </aside>
+  );
+}
+
+function Header({ page }: { page: PageName }) {
+  return (
+    <header className="topbar">
+      <div>
+        <span className="breadcrumb">FIT4LIFE /</span>
+        <strong>{page}</strong>
+      </div>
+
+      <div className="admin">
+        <div className="avatar">A</div>
+        <span>Administrator</span>
+      </div>
+    </header>
+  );
+}
+
+function PageHeading({
+  page,
+  onRefresh,
+}: {
+  page: PageName;
+  onRefresh: () => void;
+}) {
+  return (
+    <div className="page-heading">
+      <div>
+        <h1>{page}</h1>
+        <p>Manage your gym operations in one place.</p>
+      </div>
+
+      <button className="refresh" onClick={onRefresh}>
+        ↻ Refresh Data
+      </button>
     </div>
   );
 }
 
-// MEMBER TABLE
+// =============================================================================
+// 8. DASHBOARD
+// =============================================================================
 
-function MemberTable({
-  members,
+function Dashboard({
+  counts,
+  recentMembers,
+  onViewMember,
+  onViewAll,
+}: {
+  counts: {
+    members: number;
+    employees: number;
+    inventory: number;
+    vendors: number;
+  };
+  recentMembers: RecordData[];
+  onViewMember: (record: RecordData) => void;
+  onViewAll: () => void;
+}) {
+  const stats = [
+    { label: "Total Members", count: counts.members, icon: Users },
+    { label: "Employees", count: counts.employees, icon: UserRound },
+    { label: "Inventory Items", count: counts.inventory, icon: Package },
+    { label: "Vendors", count: counts.vendors, icon: Truck },
+  ];
+
+  return (
+    <>
+      <div className="stats">
+        {stats.map(({ label, count, icon: Icon }) => (
+          <div className="stat-card" key={label}>
+            <div className="stat-icon">
+              <Icon />
+            </div>
+
+            <span>{label}</span>
+            <h2>{count}</h2>
+          </div>
+        ))}
+      </div>
+
+      <div className="panel">
+        <div className="panel-heading">
+          <h2>Recent Members</h2>
+          <button onClick={onViewAll}>View All</button>
+        </div>
+
+        <DataTable
+          config={configs.Members}
+          rows={recentMembers}
+          onView={onViewMember}
+        />
+      </div>
+    </>
+  );
+}
+
+// =============================================================================
+// 9. DIRECTORY PAGES
+// =============================================================================
+
+function DirectoryPage({
+  page,
+  config,
+  rows,
+  filteredRows,
+  search,
+  onSearch,
+  onAdd,
   onView,
   onEdit,
   onDelete,
-  showActions = false,
 }: {
-  members: Member[];
-  onView: (member: Member) => void;
-  onEdit?: (member: Member) => void;
-  onDelete?: (member: Member) => void;
-  showActions?: boolean;
+  page: Exclude<PageName, "Dashboard">;
+  config: TableConfig;
+  rows: RecordData[];
+  filteredRows: RecordData[];
+  search: string;
+  onSearch: (value: string) => void;
+  onAdd: () => void;
+  onView: (record: RecordData) => void;
+  onEdit: (record: RecordData) => void;
+  onDelete: (record: RecordData) => void;
+}) {
+  return (
+    <div className="panel">
+      <div className="panel-heading member-toolbar">
+        <div>
+          <h2>{config.title} Directory</h2>
+          <span>{rows.length} records</span>
+        </div>
+
+        <button className="primary-button" onClick={onAdd}>
+          <Plus size={17} />
+          Add {getRecordLabel(page)}
+        </button>
+      </div>
+
+      <div className="member-search">
+        <Search size={18} />
+
+        <input
+          placeholder={`Search ${page.toLowerCase()}...`}
+          value={search}
+          onChange={(event) => onSearch(event.target.value)}
+        />
+      </div>
+
+      <DataTable
+        config={config}
+        rows={filteredRows}
+        onView={onView}
+        onEdit={onEdit}
+        onDelete={onDelete}
+        actions
+      />
+    </div>
+  );
+}
+
+// =============================================================================
+// 10. REUSABLE DATA TABLE
+// =============================================================================
+
+function DataTable({
+  config,
+  rows,
+  onView,
+  onEdit,
+  onDelete,
+  actions = false,
+}: {
+  config: TableConfig;
+  rows: RecordData[];
+  onView: (record: RecordData) => void;
+  onEdit?: (record: RecordData) => void;
+  onDelete?: (record: RecordData) => void;
+  actions?: boolean;
 }) {
   return (
     <div className="table-wrap">
       <table>
         <thead>
           <tr>
-            <th>Member ID</th>
-            <th>Name</th>
-            <th>Membership</th>
-            <th>Join Date</th>
-            <th>Phone</th>
-            {showActions && <th>Actions</th>}
+            {config.columns.map((column) => (
+              <th key={column.key}>{column.label}</th>
+            ))}
+
+            {actions && <th>Actions</th>}
           </tr>
         </thead>
 
         <tbody>
-          {members.map((member) => (
-            <tr key={member.member_id}>
-              <td>#{member.member_id}</td>
-              <td>{member.name}</td>
-
-              <td>
-                <span className="membership">
-                  {member.membership_type ?? "Standard"}
-                </span>
-              </td>
-
-              <td>{member.join_date ?? "—"}</td>
-              <td>{member.phone ?? "—"}</td>
-
-              {showActions && (
-                <td>
-                  <div className="row-actions">
-                    <button
-                      title="View member"
-                      onClick={() => onView(member)}
-                    >
-                      <Eye size={17} />
-                    </button>
-
-                    <button
-                      title="Edit member"
-                      onClick={() => onEdit?.(member)}
-                    >
-                      <Pencil size={17} />
-                    </button>
-
-                    <button
-                      title="Delete member"
-                      className="delete-action"
-                      onClick={() => onDelete?.(member)}
-                    >
-                      <Trash2 size={17} />
-                    </button>
-                  </div>
-                </td>
-              )}
-            </tr>
-          ))}
-
-          {members.length === 0 && (
+          {rows.length === 0 ? (
             <tr>
-              <td colSpan={showActions ? 6 : 5}>
-                No members found.
+              <td colSpan={config.columns.length + (actions ? 1 : 0)}>
+                No records found.
               </td>
             </tr>
+          ) : (
+            rows.map((row, index) => (
+              <tr
+                key={
+                  config.id === "purchase_key"
+                    ? getPurchaseKey(row)
+                    : String(row[config.id] ?? index)
+                }
+              >
+                {config.columns.map((column) => (
+                  <td key={column.key}>
+                    {displayValue(row[column.key])}
+                  </td>
+                ))}
+
+                {actions && (
+                  <td>
+                    <div className="row-actions">
+                      <button
+                        title="View"
+                        onClick={() => onView(row)}
+                      >
+                        <Eye size={17} />
+                      </button>
+
+                      <button
+                        title="Edit"
+                        onClick={() => onEdit?.(row)}
+                      >
+                        <Pencil size={17} />
+                      </button>
+
+                      <button
+                        title="Delete"
+                        className="delete-action"
+                        onClick={() => onDelete?.(row)}
+                      >
+                        <Trash2 size={17} />
+                      </button>
+                    </div>
+                  </td>
+                )}
+              </tr>
+            ))
           )}
         </tbody>
       </table>
@@ -1249,168 +919,199 @@ function MemberTable({
   );
 }
 
-// EMPLOYEE TABLE
+// =============================================================================
+// 11. ADD / EDIT / VIEW MODAL
+// =============================================================================
 
-function EmployeeTable({
-  employees,
-  onView,
+function RecordModal({
+  page,
+  config,
+  mode,
+  selected,
+  form,
+  saving,
+  formError,
+  onClose,
   onEdit,
-  onDelete,
-  showActions = false,
+  onSave,
+  onFormChange,
+  getLookupOptions,
 }: {
-  employees: Employee[];
-  onView: (employee: Employee) => void;
-  onEdit?: (employee: Employee) => void;
-  onDelete?: (employee: Employee) => void;
-  showActions?: boolean;
+  page: Exclude<PageName, "Dashboard">;
+  config: TableConfig;
+  mode: Exclude<ModalMode, null>;
+  selected: RecordData | null;
+  form: RecordData;
+  saving: boolean;
+  formError: string;
+  onClose: () => void;
+  onEdit: (record: RecordData) => void;
+  onSave: (event: FormEvent<HTMLFormElement>) => void;
+  onFormChange: (form: RecordData) => void;
+  getLookupOptions: (key: string) => SelectOption[];
 }) {
+  const recordLabel = getRecordLabel(page);
+
+  const title =
+    mode === "add"
+      ? `Add ${recordLabel}`
+      : mode === "edit"
+        ? `Edit ${recordLabel}`
+        : `${page} Details`;
+
+  function updateField(key: string, value: string) {
+    onFormChange({ ...form, [key]: value });
+  }
+
   return (
-    <div className="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>Employee ID</th>
-            <th>Name</th>
-            <th>Phone</th>
-            <th>Address</th>
-            {showActions && <th>Actions</th>}
-          </tr>
-        </thead>
+    <div className="modal-overlay" onMouseDown={onClose}>
+      <div
+        className="member-modal"
+        onMouseDown={(event) => event.stopPropagation()}
+      >
+        <div className="modal-heading">
+          <div>
+            <h2>{title}</h2>
+            <p>
+              {mode === "view"
+                ? "Review this record."
+                : "Enter the information below."}
+            </p>
+          </div>
 
-        <tbody>
-          {employees.map((employee) => (
-            <tr key={employee.employee_id}>
-              <td>#{employee.employee_id}</td>
-              <td>{employee.name}</td>
-              <td>{employee.phone ?? "—"}</td>
-              <td>{employee.address ?? "—"}</td>
+          <button className="icon-button" onClick={onClose}>
+            <X size={20} />
+          </button>
+        </div>
 
-              {showActions && (
-                <td>
-                  <div className="row-actions">
-                    <button
-                      title="View employee"
-                      onClick={() => onView(employee)}
-                    >
-                      <Eye size={17} />
-                    </button>
+        {mode === "view" ? (
+          <>
+            <div className="detail-grid">
+              {config.columns.map((column) => (
+                <Detail
+                  key={column.key}
+                  label={column.label}
+                  value={selected?.[column.key]}
+                />
+              ))}
+            </div>
 
-                    <button
-                      title="Edit employee"
-                      onClick={() => onEdit?.(employee)}
-                    >
-                      <Pencil size={17} />
-                    </button>
+            <div className="modal-actions">
+              <button
+                className="secondary-button"
+                onClick={onClose}
+              >
+                Close
+              </button>
 
-                    <button
-                      title="Delete employee"
-                      className="delete-action"
-                      onClick={() => onDelete?.(employee)}
-                    >
-                      <Trash2 size={17} />
-                    </button>
-                  </div>
-                </td>
-              )}
-            </tr>
-          ))}
+              <button
+                className="primary-button"
+                onClick={() => selected && onEdit(selected)}
+              >
+                <Pencil size={16} />
+                Edit
+              </button>
+            </div>
+          </>
+        ) : (
+          <form onSubmit={onSave}>
+            <div className="member-form-grid">
+              {config.fields.map((field) => {
+                const options =
+                  field.options?.() ?? getLookupOptions(field.key);
 
-          {employees.length === 0 && (
-            <tr>
-              <td colSpan={showActions ? 5 : 4}>
-                No employees found.
-              </td>
-            </tr>
-          )}
-        </tbody>
-      </table>
+                return (
+                  <label className="form-field" key={field.key}>
+                    <span>
+                      {field.label}
+                      {field.required ? " *" : ""}
+                    </span>
+
+                    {field.type === "select" ? (
+                      <select
+                        required={field.required}
+                        value={form[field.key] ?? ""}
+                        onChange={(event) =>
+                          updateField(field.key, event.target.value)
+                        }
+                      >
+                        <option value="">
+                          Select {field.label.toLowerCase()}
+                        </option>
+
+                        {options.map((option) => (
+                          <option
+                            key={option.value}
+                            value={option.value}
+                          >
+                            {option.label}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        required={field.required}
+                        type={field.type ?? "text"}
+                        min={field.type === "number" ? 0 : undefined}
+                        value={form[field.key] ?? ""}
+                        onChange={(event) =>
+                          updateField(field.key, event.target.value)
+                        }
+                      />
+                    )}
+                  </label>
+                );
+              })}
+            </div>
+
+            {formError && (
+              <div className="form-error">{formError}</div>
+            )}
+
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={onClose}
+                disabled={saving}
+              >
+                Cancel
+              </button>
+
+              <button
+                type="submit"
+                className="primary-button"
+                disabled={saving}
+              >
+                {saving
+                  ? "Saving..."
+                  : mode === "edit"
+                    ? "Save Changes"
+                    : "Create Record"}
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
     </div>
   );
 }
 
-// FORM FIELD
-
-function FormField({
-  label,
-  children,
-}: {
-  label: string;
-  children: ReactNode;
-}) {
-  return (
-    <label className="form-field">
-      <span>{label}</span>
-      {children}
-    </label>
-  );
-}
-
-// DETAILS FIELD
+// =============================================================================
+// 12. DETAIL COMPONENT
+// =============================================================================
 
 function Detail({
   label,
   value,
 }: {
   label: string;
-  value: string | null | undefined;
+  value: unknown;
 }) {
   return (
     <div className="detail-item">
       <span>{label}</span>
-      <strong>{value || "—"}</strong>
+      <strong>{displayValue(value)}</strong>
     </div>
   );
 }
-
-// GENERAL DATA TABLE
-
-function DataPanel({
-  title,
-  headers,
-  rows,
-}: {
-  title: string;
-  headers: string[];
-  rows: (string | number)[][];
-}) {
-  return (
-    <div className="panel">
-      <div className="panel-heading">
-        <h2>{title}</h2>
-        <span>{rows.length} records</span>
-      </div>
-
-      <div className="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              {headers.map((header) => (
-                <th key={header}>{header}</th>
-              ))}
-            </tr>
-          </thead>
-
-          <tbody>
-            {rows.length === 0 ? (
-              <tr>
-                <td colSpan={headers.length}>
-                  No records available yet.
-                </td>
-              </tr>
-            ) : (
-              rows.map((row, i) => (
-                <tr key={i}>
-                  {row.map((cell, j) => (
-                    <td key={j}>{cell}</td>
-                  ))}
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  );
-}
-
-export default App;

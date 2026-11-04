@@ -19,6 +19,8 @@ class EmployeeResponse(BaseModel):
     phone: str | None
     dob: date | None
 
+    model_config = ConfigDict(from_attributes=True)
+
 
 # ITEMS
 

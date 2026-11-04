@@ -90,6 +90,65 @@ def delete_employee(employee_id: int, db: Session = Depends(get_db)):
 
     db.commit()
 
+@router.get("/employees/{employee_id}", response_model=EmployeeResponse)
+def get_employee(employee_id: int, db: Session = Depends(get_db)):
+    result = db.query(Employee, Person).join(
+        Person, Employee.person_id == Person.person_id
+    ).filter(Employee.employee_id == employee_id).first()
+
+    if not result:
+        raise HTTPException(status_code=404, detail="Employee not found")
+
+    employee, person = result
+
+    return {
+        "employee_id": employee.employee_id,
+        "person_id": person.person_id,
+        "name": person.name,
+        "address": person.address,
+        "phone": person.phone,
+        "dob": person.dob
+    }
+
+
+@router.put("/employees/{employee_id}", response_model=EmployeeResponse)
+def update_employee(
+    employee_id: int,
+    employee_data: EmployeeCreate,
+    db: Session = Depends(get_db)
+):
+    employee = db.query(Employee).filter(
+        Employee.employee_id == employee_id
+    ).first()
+
+    if not employee:
+        raise HTTPException(status_code=404, detail="Employee not found")
+
+    person = db.query(Person).filter(
+        Person.person_id == employee.person_id
+    ).first()
+
+    if not person:
+        raise HTTPException(status_code=404, detail="Person not found")
+
+    person.name = employee_data.name
+    person.address = employee_data.address
+    person.phone = employee_data.phone
+    person.dob = employee_data.dob
+
+    db.commit()
+    db.refresh(employee)
+    db.refresh(person)
+
+    return {
+        "employee_id": employee.employee_id,
+        "person_id": person.person_id,
+        "name": person.name,
+        "address": person.address,
+        "phone": person.phone,
+        "dob": person.dob
+    }
+
 
 # ---------------- ITEMS ----------------
 

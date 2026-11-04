@@ -8,7 +8,7 @@ class Member(Base):
 
     member_id = Column(Integer, primary_key=True, index=True)
     join_date = Column(Date)
-    gender = Column(String(1))
+    gender = Column(String(30), nullable=True)
     membership_type = Column(String(30))
     person_id = Column(Integer, ForeignKey("person.person_id"))
 

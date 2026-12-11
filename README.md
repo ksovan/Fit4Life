@@ -1,65 +1,108 @@
 
 # Fit4Life – Gym Management System
 
-## Description
+Fit4Life is a full-stack gym management application designed to centralize everyday gym operations. It provides administrators with a platform to manage members, employees, inventory, vendors, purchases, and vendor orders through an interactive dashboard.
 
-Fit4Life is a full-stack gym management application designed to simplify daily gym operations through a centralized platform. The application allows gym administrators to manage members, employees, inventory, vendors, purchases, and vendor orders.
-
-The system uses a React frontend, Python FastAPI backend, and PostgreSQL database to provide a structured and efficient management experience.
+Built with React, TypeScript, Python, FastAPI, and PostgreSQL, the application combines a responsive frontend with a relational database and RESTful backend API.
 
 ## Features
 
-- Member management (create, view, update, and delete members)
-- Employee management
-- Inventory management and quantity tracking
-- Vendor management
-- Purchase management
-- Vendor order management
-- Dashboard displaying gym management statistics
-- Automatic inventory adjustments when purchases are created, updated, or deleted
-- Business rules and data validation to maintain data integrity
-- RESTful API endpoints with interactive documentation
+- **Member Management:** Create, view, update, and delete gym member records.
+- **Employee Management:** Maintain employee information and records.
+- **Inventory Management:** Track inventory items, available quantities, and reorder dates.
+- **Vendor Management:** Manage supplier information and contact details.
+- **Purchase Management:** Record and manage member purchases.
+- **Vendor Orders:** Track inventory orders placed with vendors.
+- **Dashboard:** Display gym management statistics and information.
+- **Automatic Inventory Adjustments:** Update inventory quantities when purchases are created, modified, or deleted.
+- **Data Validation:** Enforce business rules and prevent invalid operations.
+- **Interactive API Documentation:** Explore and test backend endpoints through FastAPI's Swagger UI.
 
-## Technologies
+## Technology Stack
 
-**Frontend**
-- React.js
-- TypeScript
-- Vite
-- Lucide React
+| Area | Technologies |
+|---|---|
+| Frontend | React, TypeScript, Vite, Lucide React |
+| Backend | Python, FastAPI, Uvicorn |
+| Database | PostgreSQL |
+| ORM | SQLAlchemy |
+| Data Validation | Pydantic |
+| Database Migrations | Alembic |
+| Database Driver | Psycopg |
+| Development Tools | Git, GitHub, npm |
 
-**Backend**
-- Python
-- FastAPI
-- Uvicorn
-- SQLAlchemy
-- Pydantic
-- Alembic
-- Psycopg
-- Pytest
+## Architecture
 
-**Database**
-- PostgreSQL
+Fit4Life uses a three-layer application architecture:
 
-**Development Tools**
-- Git
-- GitHub
-- npm
+1. **Frontend:** React and TypeScript provide the user interface and communicate with the backend through HTTP requests.
+2. **Backend:** FastAPI exposes RESTful API endpoints, handles application logic, validates requests, and processes database operations.
+3. **Database:** PostgreSQL stores application data in a relational schema, with SQLAlchemy managing database interactions.
 
-## Configuration
+The frontend communicates with the backend API, while SQLAlchemy handles queries and updates to PostgreSQL.
+
+## Database Design
+
+The application uses a relational PostgreSQL database consisting of seven tables:
+
+| Table | Purpose |
+|---|---|
+| Person | Stores shared personal information, including names, addresses, phone numbers, and dates of birth. |
+| Member | Stores gym member records linked to personal information. |
+| Employee | Stores employee records linked to personal information. |
+| Item | Stores inventory items, quantities, and reorder information. |
+| Vendor | Stores supplier information and contact details. |
+| Purchase | Records purchases made by gym members, including associated inventory items and quantities. |
+| VendorOrder | Records inventory orders placed with vendors and associated employees. |
+
+The database uses primary keys, foreign keys, and indexes to organize records, establish relationships, and support efficient data retrieval.
+
+SQLAlchemy provides the object-relational mapping (ORM) between Python models and database tables. Alembic manages database schema changes through versioned migrations.
+
+## Backend Logic
+
+Beyond standard CRUD operations, the backend implements business rules to maintain data integrity.
+
+### Inventory and Purchase Management
+
+- Creating a member purchase automatically decreases the available inventory quantity.
+- Updating a purchase recalculates inventory quantities to reflect the change.
+- Deleting a purchase restores the associated inventory quantity.
+- Purchases cannot exceed available inventory.
+- Purchase quantities must be greater than zero.
+
+### Data Integrity and Validation
+
+- Validates references to members, employees, inventory items, and vendors.
+- Prevents duplicate vendor records.
+- Prevents deletion of records that are still referenced by purchases or vendor orders.
+- Rejects invalid dates and negative inventory quantities.
+- Handles database integrity errors and returns appropriate API responses.
+
+## API Documentation
+
+The backend uses FastAPI to expose RESTful endpoints for managing application resources.
+
+API documentation is automatically generated through Swagger UI, allowing developers to inspect endpoints, review request and response schemas, and send test requests.
+
+Once the backend is running, access:
+
+- **Swagger UI:** http://127.0.0.1:8000/docs
+- **API Root:** http://127.0.0.1:8000/
+- **Health Check:** http://127.0.0.1:8000/health
+
+## Getting Started
 
 ### Prerequisites
 
-Before running Fit4Life, install the following:
+Install the following before running the application:
 
 - [Git](https://git-scm.com/)
 - [Python](https://www.python.org/downloads/)
-- [Node.js](https://nodejs.org/)
+- [Node.js and npm](https://nodejs.org/)
 - [PostgreSQL](https://www.postgresql.org/download/)
 
 ### 1. Clone the Repository
-
-Open a terminal and run:
 
 ```bash
 git clone https://github.com/ksovan/Fit4Life.git
@@ -68,25 +111,39 @@ cd Fit4Life
 
 ### 2. Create the PostgreSQL Database
 
-1. Open PostgreSQL using pgAdmin or the PostgreSQL command line.
-2. Create a new database named `fit4life`.
-3. Make sure your PostgreSQL server is running on port `5432`.
+Using pgAdmin or the PostgreSQL command line:
 
-The application will connect to this database using the credentials configured in the next step.
+1. Create a database named `fit4life`.
+2. Ensure your PostgreSQL server is running.
+3. Make sure you have the credentials for your local PostgreSQL user.
 
-### 3. Configure Backend Environment Variables
+The application uses this database to store members, employees, inventory, vendors, purchases, and vendor orders.
 
-Inside the `backend` directory, create a file named `.env`.
+### 3. Configure Environment Variables
 
-Add the following connection string:
+Inside the `backend` directory, copy the example environment file:
+
+**macOS / Linux:**
+
+```bash
+cp backend/.env.example backend/.env
+```
+
+**Windows PowerShell:**
+
+```powershell
+Copy-Item backend/.env.example backend/.env
+```
+
+Open `backend/.env` and configure your PostgreSQL connection string:
 
 ```env
 DATABASE_URL=postgresql+psycopg://postgres:YOUR_PASSWORD@localhost:5432/fit4life
 ```
 
-Replace `YOUR_PASSWORD` with the password for your local PostgreSQL `postgres` user.
+Replace `YOUR_PASSWORD` with your local PostgreSQL password.
 
-**Note:** The `.env` file contains database credentials and should never be committed to GitHub. It is excluded through `.gitignore`.
+**Important:** The `.env` file contains database credentials and should never be committed to GitHub. It is excluded through `.gitignore`.
 
 ### 4. Set Up the Python Backend
 
@@ -96,15 +153,15 @@ From the project root, create a virtual environment:
 python -m venv backend/.venv
 ```
 
-Activate the virtual environment.
+Activate the environment.
 
-Windows PowerShell:
+**Windows PowerShell:**
 
 ```powershell
 backend\.venv\Scripts\Activate.ps1
 ```
 
-macOS / Linux:
+**macOS / Linux:**
 
 ```bash
 source backend/.venv/bin/activate
@@ -116,17 +173,17 @@ Install the backend dependencies:
 pip install -r backend/requirements.txt
 ```
 
-### 5. Run Database Migrations
+### 5. Initialize the Database
 
-From the main `Fit4Life` project directory, run:
+From the project root, apply the existing Alembic migrations:
 
 ```bash
 alembic upgrade head
 ```
 
-This applies the existing database migrations and creates the required database tables.
+This creates the database schema using the project's existing migration history.
 
-### 6. Start the Backend Server
+### 6. Start the Backend
 
 From the project root, run:
 
@@ -134,11 +191,11 @@ From the project root, run:
 uvicorn backend.main:app --reload
 ```
 
-The backend API will be available at:
+The FastAPI backend will be available at:
 
 http://127.0.0.1:8000
 
-Interactive API documentation:
+You can explore and test the API through:
 
 http://127.0.0.1:8000/docs
 
@@ -146,9 +203,7 @@ Keep this terminal running.
 
 ### 7. Set Up and Start the Frontend
 
-Open a second terminal in the main `Fit4Life` directory.
-
-Navigate to the frontend folder:
+Open a second terminal and navigate to the frontend directory:
 
 ```bash
 cd frontend
@@ -160,24 +215,25 @@ Install the frontend dependencies:
 npm install
 ```
 
-Start the development server:
+Start the Vite development server:
 
 ```bash
 npm run dev
 ```
 
-### 8. Access Fit4Life
+### 8. Access the Application
 
 Open your browser and navigate to:
 
 http://localhost:5173/
 
-Fit4Life is now running locally!
+The Fit4Life application should now be running locally, with the React frontend communicating with the FastAPI backend and PostgreSQL database.
 
 ## Author
 
 **Kyle Sovan**
 
-Computer Science Student – SUNY Oswego
+Information Science Student | Computer Science & Mathematics Minors  
+SUNY Oswego
 
-GitHub: https://github.com/ksovan
+[GitHub Profile](https://github.com/ksovan)

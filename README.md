@@ -1,4 +1,3 @@
-
 # Fit4Life – Gym Management System
 
 Fit4Life is a full-stack gym management application designed to centralize everyday gym operations. It provides administrators with a platform to manage members, employees, inventory, vendors, purchases, and vendor orders through an interactive dashboard.
@@ -7,16 +6,29 @@ Built with React, TypeScript, Python, FastAPI, and PostgreSQL, the application c
 
 ## Features
 
+- **Dashboard:** View gym management statistics, including total members, employees, inventory items, vendors, and recently added members.
 - **Member Management:** Create, view, update, and delete gym member records.
 - **Employee Management:** Maintain employee information and records.
-- **Inventory Management:** Track inventory items, available quantities, and reorder dates.
+- **Inventory Management:** Track inventory items, available quantities, and reorder information.
 - **Vendor Management:** Manage supplier information and contact details.
-- **Purchase Management:** Record and manage member purchases.
+- **Purchase Management:** Record and manage purchases made by gym members.
 - **Vendor Orders:** Track inventory orders placed with vendors.
-- **Dashboard:** Display gym management statistics and information.
+- **CRUD Operations:** Add, view, edit, and delete records through reusable management interfaces.
 - **Automatic Inventory Adjustments:** Update inventory quantities when purchases are created, modified, or deleted.
 - **Data Validation:** Enforce business rules and prevent invalid operations.
 - **Interactive API Documentation:** Explore and test backend endpoints through FastAPI's Swagger UI.
+
+## Screenshots
+
+### Dashboard
+![Fit4Life Dashboard](screenshots/dashboard.png)
+
+The dashboard provides an overview of gym operations, including membership, employee, inventory, and vendor statistics.
+
+### Member Details
+![Fit4Life Member Details](screenshots/member-details.png)
+
+Administrators can view individual member records and access editing functionality.
 
 ## Technology Stack
 
@@ -39,7 +51,7 @@ Fit4Life uses a three-layer application architecture:
 2. **Backend:** FastAPI exposes RESTful API endpoints, handles application logic, validates requests, and processes database operations.
 3. **Database:** PostgreSQL stores application data in a relational schema, with SQLAlchemy managing database interactions.
 
-The frontend communicates with the backend API, while SQLAlchemy handles queries and updates to PostgreSQL.
+The frontend sends API requests to the backend. FastAPI processes those requests, uses SQLAlchemy to interact with PostgreSQL, and returns responses that the frontend displays.
 
 ## Database Design
 
@@ -135,15 +147,23 @@ cp backend/.env.example backend/.env
 Copy-Item backend/.env.example backend/.env
 ```
 
-Open `backend/.env` and configure your PostgreSQL connection string:
+Open `backend/.env` and configure your PostgreSQL connection string.
+
+For a PostgreSQL installation using a username and password:
 
 ```env
-DATABASE_URL=postgresql+psycopg://postgres:YOUR_PASSWORD@localhost:5432/fit4life
+DATABASE_URL=postgresql+psycopg://YOUR_USERNAME:YOUR_PASSWORD@localhost:5432/fit4life
 ```
 
-Replace `YOUR_PASSWORD` with your local PostgreSQL password.
+For a local PostgreSQL installation using your operating system username and Unix socket authentication:
 
-**Important:** The `.env` file contains database credentials and should never be committed to GitHub. It is excluded through `.gitignore`.
+```env
+DATABASE_URL=postgresql+psycopg:///fit4life
+```
+
+Choose the connection format that matches your local PostgreSQL configuration.
+
+**Important:** The `.env` file contains database configuration and should never be committed to GitHub. It should be excluded through `.gitignore`.
 
 ### 4. Set Up the Python Backend
 
@@ -223,7 +243,7 @@ npm run dev
 
 ### 8. Access the Application
 
-Open your browser and navigate to:
+Open your browser and navigate to the local URL displayed by Vite, typically:
 
 http://localhost:5173/
 
